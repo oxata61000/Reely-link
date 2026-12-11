@@ -29,9 +29,10 @@ create trigger guard_profile_publication
   before update of is_published on public.profiles
   for each row execute function public.guard_profile_publication();
 
--- Une page masquée n'est plus servie au public. Son propriétaire et les
--- admins la voient encore (aperçu de l'admin), avec is_published = false
--- pour que la page affiche un bandeau et ne compte pas de vues.
+-- Une page masquée n'est plus servie qu'aux admins, avec is_published = false
+-- pour que la page affiche un bandeau et ne compte pas de vues. Son
+-- propriétaire la voit indisponible comme le public : c'est l'agence qui
+-- l'informe, rien ne lui indique qu'elle a été masquée.
 create or replace function public.get_public_profile(p_slug text)
  returns jsonb
  language sql
@@ -79,6 +80,6 @@ as $function$
   )
   from profiles p
   where p.slug = p_slug
-    and (p.is_published or p.owner_id = auth.uid() or public.is_admin())
+    and (p.is_published or public.is_admin())
   limit 1;
 $function$;

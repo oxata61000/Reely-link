@@ -1494,7 +1494,7 @@
       return '<button class="picker-opt' + (k === D.active ? ' is-current' : '') + '" data-slug="' + esc(k) + '" role="option">' +
         '<span class="picker-av avatar-fallback" style="font-size:11px">' +
         (x.avatar ? '<img src="' + esc(x.avatar) + '" alt="">' : esc(x.initials || x.name.slice(0, 2).toUpperCase())) +
-        '</span><span><b>' + esc(x.name) + '</b>' + (x.published === false ? ' <span class="tag-mini warn">Masquée</span>' : '') +
+        '</span><span><b>' + esc(x.name) + '</b>' + (IS_ADMIN && x.published === false ? ' <span class="tag-mini warn">Masquée</span>' : '') +
         '<br><small class="muted">' + x.links.length + ' lien(s)</small></span></button>';
     }).join('');
   }
@@ -1502,15 +1502,9 @@
   /* ---------- Visibilité publique de la page (admin uniquement) ---------- */
   function paintPublishState() {
     var host = $('#pubState'), p = P();
-    if (!p) { host.hidden = true; return; }
+    // Le client ne voit rien : si sa page est masquée, c'est l'agence qui l'en informe.
+    if (!p || !IS_ADMIN) { host.hidden = true; return; }
     var on = p.published !== false;
-    if (!IS_ADMIN) {
-      // Le client voit l'état sans pouvoir le changer (refusé côté base de toute façon).
-      host.hidden = on;
-      host.className = 'pub-state is-off is-readonly';
-      host.innerHTML = on ? '' : '<span>Page masquée par l’administrateur</span>';
-      return;
-    }
     host.hidden = false;
     host.className = 'pub-state' + (on ? '' : ' is-off');
     host.title = on ? 'La page est visible par tout le monde' : 'La page n’est visible que par toi et le client';

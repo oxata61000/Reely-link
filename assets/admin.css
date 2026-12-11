@@ -81,7 +81,6 @@ body.admin { background: var(--surface); }
   background: var(--secondary-container); color: var(--on-secondary-container); font-size: 13px; font-weight: 600;
 }
 .pub-state.is-off { background: var(--error-container); color: var(--on-error-container); }
-.pub-state.is-readonly { padding: 7px 14px; }
 .pub-state[hidden] { display: none; }
 .burger { display: none; }
 @media (max-width: 1024px) { .burger { display: inline-flex; } }

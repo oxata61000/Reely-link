@@ -102,6 +102,15 @@
     if (btn) btn.onclick = function () { location.reload(); };
   }
 
+  /** Page inexistante ou masquée par un admin : même message, pour ne rien révéler. */
+  function renderUnavailable() {
+    document.title = 'Page indisponible';
+    root.innerHTML = '<div style="min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:32px;text-align:center;font-family:system-ui,-apple-system,sans-serif">' +
+      '<p style="margin:0;font-size:18px;font-weight:700;color:#333">Page indisponible</p>' +
+      '<p style="margin:0;font-size:15px;color:#555;max-width:320px">Cette page n’est pas disponible pour le moment.</p>' +
+    '</div>';
+  }
+
   /* ---------- Utilitaires ---------- */
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -159,7 +168,7 @@
 
   /* ---------- Suivi des clics ---------- */
   function track(kind, link, cta) {
-    // Une page masquée n'est servie qu'à son propriétaire et aux admins : leurs passages ne comptent pas.
+    // Une page masquée n'est servie qu'aux admins : leurs passages ne comptent pas.
     if (isPreview || (P && P.published === false)) return;
     try { window.Store.bump(P.id, kind, link && link.id, PAGE_SOURCE, cta); } catch (e) {}
     var name = kind === 'view' ? 'pageview' : 'link_click';
@@ -494,8 +503,7 @@
   /* ---------- Montage ---------- */
   function mount() {
     if (!P) {
-      // Page inexistante ou masquée par un admin : même message, pour ne rien révéler.
-      if (requestedSlug) { root.innerHTML = '<p style="padding:40px;text-align:center">Cette page n’est pas disponible pour le moment.</p>'; return; }
+      if (requestedSlug) { renderUnavailable(); return; }
       applyTheme(window.Store.defaultTheme('indigo'));
       root.innerHTML = renderLanding();
       return;
@@ -506,7 +514,7 @@
       '<div class="bg-orbs" aria-hidden="true"><i></i><i></i></div>' +
       '<div class="shell">' + renderHead() + renderCtaRow() + renderLinks() + renderContact() + renderFoot() + '</div>' +
       (P.theme.dock !== false ? renderDock() : '') +
-      (isPreview ? '<div class="preview-flag">' + (P.published === false ? 'Aperçu · page masquée' : 'Aperçu') + '</div>'
+      (isPreview ? '<div class="preview-flag">Aperçu</div>'
         : P.published === false ? '<div class="preview-flag is-unpublished">Page masquée : invisible pour le public</div>' : '');
     track('view');
   }
@@ -609,14 +617,21 @@
     });
   });
 
+  // Dans l'aperçu de l'admin, les données envoyées par l'éditeur font foi : la réponse
+  // réseau, qui peut arriver après (et être vide pour une page masquée vue par son
+  // client), ne doit pas les écraser.
+  var previewFed = false;
   if (isPreview) {
     window.addEventListener('message', function (e) {
-      if (e.data && e.data.type === 'reely-preview-update') { P = e.data.profile; mount(); }
+      if (e.data && e.data.type === 'reely-preview-update') { previewFed = true; P = e.data.profile; mount(); }
     });
   }
 
-  resolve().then(function (profile) { P = profile; mount(); }).catch(function (err) {
+  resolve().then(function (profile) {
+    if (previewFed) return;
+    P = profile; mount();
+  }).catch(function (err) {
     logClientError(err, 'resolve');
-    renderLoadError();
+    if (!previewFed) renderLoadError();
   });
 })();
