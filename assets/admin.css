@@ -76,6 +76,13 @@ body.admin { background: var(--surface); }
 .topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
 .topbar h1 { font-family: var(--font-display); font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
 .topbar .spacer { flex: 1; }
+.pub-state {
+  display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 5px; border-radius: var(--r-full);
+  background: var(--secondary-container); color: var(--on-secondary-container); font-size: 13px; font-weight: 600;
+}
+.pub-state.is-off { background: var(--error-container); color: var(--on-error-container); }
+.pub-state.is-readonly { padding: 7px 14px; }
+.pub-state[hidden] { display: none; }
 .burger { display: none; }
 @media (max-width: 1024px) { .burger { display: inline-flex; } }
 

@@ -262,3 +262,4 @@ body.profile {
   background: var(--inverse-surface); color: var(--inverse-on-surface);
   font-size: 12px; font-weight: 600; letter-spacing: .04em;
 }
+.preview-flag.is-unpublished { background: var(--error-container); color: var(--on-error-container); white-space: nowrap; }

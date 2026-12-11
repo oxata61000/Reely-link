@@ -72,6 +72,7 @@
       socials: [],
       inviteEmail: '',
       ownerId: null,
+      published: true,
       links: []
     };
   }
@@ -112,6 +113,7 @@
       tags: row.tags || [], theme: row.theme || defaultTheme(), seo: row.seo || {},
       contact: row.contact || {}, analytics: row.analytics || {}, socials: row.socials || [],
       inviteEmail: row.invite_email || '', ownerId: row.owner_id,
+      published: row.is_published !== false,
       links: linkRows.map(mapLinkRow)
     };
   }
@@ -232,6 +234,17 @@
         return syncLinks(profile.id, profile.links || []);
       }).then(function () { return profile; });
     });
+  }
+
+  /** Met une page en ligne ou la masque au public. Réservé aux admins : un trigger
+   *  côté base (guard_profile_publication) refuse ce changement à tout autre compte.
+   *  Volontairement hors de saveProfile(), qui n'envoie jamais is_published. */
+  function setPublished(profileId, published) {
+    return sb().from('profiles').update({ is_published: !!published }).eq('id', profileId)
+      .select('is_published').single().then(function (res) {
+        if (res.error) throw res.error;
+        return res.data.is_published;
+      });
   }
 
   function deleteProfile(profileId) {
@@ -455,7 +468,7 @@
     },
 
     load: load, getPublicProfile: getPublicProfile,
-    saveProfile: saveProfile, deleteProfile: deleteProfile, uploadFile: uploadFile,
+    saveProfile: saveProfile, deleteProfile: deleteProfile, setPublished: setPublished, uploadFile: uploadFile,
     createProfile: function (opts) {
       var p = blankProfile(opts.slug, opts.name);
       p.inviteEmail = opts.inviteEmail || '';

@@ -159,7 +159,8 @@
 
   /* ---------- Suivi des clics ---------- */
   function track(kind, link, cta) {
-    if (isPreview) return;
+    // Une page masquée n'est servie qu'à son propriétaire et aux admins : leurs passages ne comptent pas.
+    if (isPreview || (P && P.published === false)) return;
     try { window.Store.bump(P.id, kind, link && link.id, PAGE_SOURCE, cta); } catch (e) {}
     var name = kind === 'view' ? 'pageview' : 'link_click';
     var props = link ? { link: link.title, url: link.url } : {};
@@ -493,7 +494,8 @@
   /* ---------- Montage ---------- */
   function mount() {
     if (!P) {
-      if (requestedSlug) { root.innerHTML = '<p style="padding:40px;text-align:center">Profil introuvable.</p>'; return; }
+      // Page inexistante ou masquée par un admin : même message, pour ne rien révéler.
+      if (requestedSlug) { root.innerHTML = '<p style="padding:40px;text-align:center">Cette page n’est pas disponible pour le moment.</p>'; return; }
       applyTheme(window.Store.defaultTheme('indigo'));
       root.innerHTML = renderLanding();
       return;
@@ -504,7 +506,8 @@
       '<div class="bg-orbs" aria-hidden="true"><i></i><i></i></div>' +
       '<div class="shell">' + renderHead() + renderCtaRow() + renderLinks() + renderContact() + renderFoot() + '</div>' +
       (P.theme.dock !== false ? renderDock() : '') +
-      (isPreview ? '<div class="preview-flag">Aperçu</div>' : '');
+      (isPreview ? '<div class="preview-flag">' + (P.published === false ? 'Aperçu · page masquée' : 'Aperçu') + '</div>'
+        : P.published === false ? '<div class="preview-flag is-unpublished">Page masquée : invisible pour le public</div>' : '');
     track('view');
   }
 

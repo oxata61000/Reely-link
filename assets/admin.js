@@ -1432,6 +1432,7 @@
       return fetch(f).then(function (r) { if (!r.ok) throw new Error(f); return r.text(); });
     })).then(function (parts) {
       var p = JSON.parse(JSON.stringify(P()));
+      delete p.published; // un fichier exporté s'affiche toujours, sans bandeau « Page masquée »
       var a = p.analytics || {};
       var tracking = '';
       if (a.plausible) tracking += '<script defer data-domain="' + a.plausible + '" src="https://plausible.io/js/script.js"><\/script>';
@@ -1493,8 +1494,52 @@
       return '<button class="picker-opt' + (k === D.active ? ' is-current' : '') + '" data-slug="' + esc(k) + '" role="option">' +
         '<span class="picker-av avatar-fallback" style="font-size:11px">' +
         (x.avatar ? '<img src="' + esc(x.avatar) + '" alt="">' : esc(x.initials || x.name.slice(0, 2).toUpperCase())) +
-        '</span><span><b>' + esc(x.name) + '</b><br><small class="muted">' + x.links.length + ' lien(s)</small></span></button>';
+        '</span><span><b>' + esc(x.name) + '</b>' + (x.published === false ? ' <span class="tag-mini warn">Masquée</span>' : '') +
+        '<br><small class="muted">' + x.links.length + ' lien(s)</small></span></button>';
     }).join('');
+  }
+
+  /* ---------- Visibilité publique de la page (admin uniquement) ---------- */
+  function paintPublishState() {
+    var host = $('#pubState'), p = P();
+    if (!p) { host.hidden = true; return; }
+    var on = p.published !== false;
+    if (!IS_ADMIN) {
+      // Le client voit l'état sans pouvoir le changer (refusé côté base de toute façon).
+      host.hidden = on;
+      host.className = 'pub-state is-off is-readonly';
+      host.innerHTML = on ? '' : '<span>Page masquée par l’administrateur</span>';
+      return;
+    }
+    host.hidden = false;
+    host.className = 'pub-state' + (on ? '' : ' is-off');
+    host.title = on ? 'La page est visible par tout le monde' : 'La page n’est visible que par toi et le client';
+    host.innerHTML =
+      '<label class="switch"><input type="checkbox" id="pubToggle" aria-label="Page visible par le public"' + (on ? ' checked' : '') + '><span></span></label>' +
+      '<span>' + (on ? 'En ligne' : 'Masquée') + '</span>';
+    var input = $('#pubToggle', host);
+    input.onchange = function () {
+      if (input.checked) { setPublished(p, true, input); return; }
+      input.checked = true; // on attend la confirmation avant de masquer
+      confirmBox('Masquer la page ?',
+        'La page « ' + p.name + ' » ne sera plus visible par le public : ses liens et QR codes afficheront « Cette page n’est pas disponible ». Tu pourras la remettre en ligne à tout moment.',
+        function () { input.checked = false; setPublished(p, false, input); }, true);
+    };
+  }
+
+  function setPublished(p, published, input) {
+    input.disabled = true;
+    window.Store.setPublished(p.id, published).then(function (value) {
+      p.published = value !== false;
+      paintPublishState();
+      paintPicker();
+      postPreview();
+      toast(p.published ? 'Page remise en ligne' : 'Page masquée');
+    }).catch(function (err) {
+      input.checked = !published;
+      input.disabled = false;
+      toast('Visibilité inchangée : ' + (err && err.message || 'erreur réseau'), true);
+    });
   }
 
   function renderEmpty() {
@@ -1504,6 +1549,7 @@
     $('#pickerName').textContent = 'Aucun profil';
     $('#pickerHandle').textContent = '';
     $('#pickerMenu').innerHTML = '';
+    paintPublishState();
     refreshPreview();
   }
 
@@ -1514,6 +1560,7 @@
     $('#tabBody').innerHTML = t.render();
     $$('#nav .nav-item').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-tab') === TAB); });
     paintPicker();
+    paintPublishState();
     paintLeadsBadge();
     if (t.wire) t.wire();
     refreshPreview();
