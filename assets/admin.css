@@ -268,6 +268,29 @@ input[type="color"] { width: 46px; height: 40px; padding: 2px; border: 1px solid
 .spark-tip-reset:hover { opacity: 1; }
 .spark-tip-reset svg { width: 12px; height: 12px; flex: none; }
 .spark-tip[hidden] { display: none; }
+.spark.is-dense { gap: 1px; }
+.spark.is-dense i { border-radius: 2px 2px 0 0; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.panel-head h3 { font-family: var(--font-display); font-size: 15px; font-weight: 600; margin: 0; }
+.panel-head .seg button { padding: 5px 11px; font-size: 12px; }
+
+/* --- Trafic mois par mois --- */
+.months { display: flex; align-items: flex-end; gap: 10px; margin-top: 16px; }
+.month-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.month-bar { width: 100%; height: 110px; display: flex; align-items: flex-end; justify-content: center; }
+.month-bar i { display: block; width: 100%; max-width: 44px; min-height: 3px; border-radius: 6px 6px 0 0; background: color-mix(in srgb, var(--primary) 28%, transparent); transition: height .4s var(--ease); }
+.month-col.hot .month-bar i { background: var(--primary); }
+.month-col.is-current .month-bar i { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--primary) 30%, transparent) 0 5px, color-mix(in srgb, var(--primary) 12%, transparent) 5px 10px); }
+.month-val { font-size: 12px; font-weight: 700; color: var(--on-surface-variant); }
+.month-lab { font-size: 11px; color: var(--tertiary); white-space: nowrap; }
+
+/* --- Rapport mensuel --- */
+.report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.report-history { margin-top: 16px; }
+.report-history-title { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tertiary); margin-bottom: 6px; }
+.report-history ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--on-surface-variant); }
+.modal.is-wide { max-width: 720px; }
+.report-frame { display: block; width: 100%; height: 68vh; border: 0; border-radius: var(--r-md); background: #f1f1f6; }
 
 .callout { display: flex; gap: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-low); font-size: 13.5px; color: var(--on-surface-variant); }
 .callout svg { width: 19px; height: 19px; flex: none; color: var(--primary); margin-top: 1px; }

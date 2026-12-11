@@ -257,7 +257,7 @@
   var statsCache = {}, statsLoading = {}, statsListeners = [];
   function onStatsUpdate(fn) { statsListeners.push(fn); }
   function notifyStats() { statsListeners.forEach(function (fn) { try { fn(); } catch (e) {} }); }
-  function emptyStats() { return { views: 0, clicks: 0, links: {}, days: {}, sources: {}, ctas: {} }; }
+  function emptyStats() { return { views: 0, clicks: 0, links: {}, days: {}, months: [], sources: {}, ctas: {} }; }
 
   function statsFor(profileId) {
     if (!profileId) return emptyStats();
@@ -267,27 +267,24 @@
 
   function refreshStats(profileId) {
     statsLoading[profileId] = true;
-    // Les totaux (vues/clics globaux, par lien, par source, par bouton) sont calculés côté
-    // serveur via get_profile_stats — inutile de rapatrier chaque ligne pour les additionner
-    // en JS. Seul le détail jour par jour est encore fetché ligne à ligne, et borné aux 16
-    // derniers jours : c'est la seule fenêtre jamais affichée (graphique « 14 jours »).
-    var cutoff = new Date(); cutoff.setUTCDate(cutoff.getUTCDate() - 16); cutoff.setUTCHours(0, 0, 0, 0);
+    // Tout est agrégé côté serveur : les totaux (globaux, par lien, par source, par bouton),
+    // le détail jour par jour des 90 derniers jours (jours UTC, mêmes clés que
+    // resetStatsForDay) et le trafic mois par mois des 12 derniers mois (heure de Paris).
     return Promise.all([
       sb().rpc('get_profile_stats', { p_profile_id: profileId }),
-      sb().from('link_events').select('kind, created_at').eq('profile_id', profileId).gte('created_at', cutoff.toISOString())
+      sb().rpc('get_profile_daily_stats', { p_profile_id: profileId, p_days: 90 }),
+      sb().rpc('get_profile_monthly_stats', { p_profile_id: profileId, p_months: 12 })
     ]).then(function (results) {
       statsLoading[profileId] = false;
-      var aggRes = results[0], daysRes = results[1];
-      if (aggRes.error || daysRes.error) { console.warn(aggRes.error || daysRes.error); return; }
+      var aggRes = results[0], daysRes = results[1], monthsRes = results[2];
+      var failed = aggRes.error || daysRes.error || monthsRes.error;
+      if (failed) { console.warn(failed); return; }
       var agg = aggRes.data || {};
       var s = emptyStats();
       s.views = agg.views || 0; s.clicks = agg.clicks || 0;
       s.links = agg.links || {}; s.sources = agg.sources || {}; s.ctas = agg.ctas || {};
-      (daysRes.data || []).forEach(function (e) {
-        var day = String(e.created_at).slice(0, 10);
-        s.days[day] = s.days[day] || { views: 0, clicks: 0 };
-        if (e.kind === 'view') s.days[day].views++; else s.days[day].clicks++;
-      });
+      s.days = daysRes.data || {};
+      s.months = monthsRes.data || [];
       statsCache[profileId] = s;
       notifyStats();
     });
@@ -348,6 +345,35 @@
         delete statsCache[profileId];
         notifyStats();
       });
+  }
+
+  /* ---------- Rapports mensuels (admin) ---------- */
+  function listReports(profileId) {
+    return sb().from('reports').select('id, month, kind, recipient, sent_at').eq('profile_id', profileId)
+      .order('sent_at', { ascending: false }).limit(12).then(function (res) {
+        if (res.error) throw res.error;
+        return res.data || [];
+      });
+  }
+
+  /** Aperçu ou envoi du rapport d'un mois via l'edge function send-report.
+   *  action : 'preview' (rien n'est envoyé), 'test' (à l'admin connecté) ou 'client'.
+   *  month : "AAAA-MM". extra : { message, to }. */
+  function reportAction(action, profileId, month, extra) {
+    var body = { mode: action, profile_id: profileId, month: month };
+    if (extra && extra.message) body.message = extra.message;
+    if (extra && extra.to) body.to = extra.to;
+    return sb().functions.invoke('send-report', { body: body }).then(function (res) {
+      if (!res.error) return res.data;
+      // Le message d'erreur utile est dans le corps de la réponse de la fonction.
+      var ctx = res.error.context;
+      if (ctx && ctx.status === 404) throw new Error('La fonction d’envoi des rapports n’est pas encore déployée.');
+      if (ctx && typeof ctx.json === 'function') {
+        return ctx.json().then(function (b) { throw new Error((b && b.error) || res.error.message); },
+          function () { throw res.error; });
+      }
+      throw res.error;
+    });
   }
 
   function bump(profileId, kind, linkId, source, cta) {
@@ -478,7 +504,7 @@
     bump: bump, statsFor: statsFor, resetStats: resetStats, resetAllStats: resetAllStats,
     resetStatsForLink: resetStatsForLink, resetStatsForSource: resetStatsForSource, resetStatsForCta: resetStatsForCta,
     resetStatsForDay: resetStatsForDay,
-    onStatsUpdate: onStatsUpdate,
+    onStatsUpdate: onStatsUpdate, listReports: listReports, reportAction: reportAction,
     leadsFor: leadsFor, addLead: addLead, markLeadRead: markLeadRead, updateLeadStatus: updateLeadStatus,
     deleteLead: deleteLead, onLeadsUpdate: onLeadsUpdate,
     notesFor: notesFor, addNote: addNote, onNotesUpdate: onNotesUpdate,

@@ -738,6 +738,8 @@
   /* ============================================================
      Onglet STATISTIQUES
      ============================================================ */
+  var STATS_DAYS = 14; // fenêtre du graphique jour par jour : 14, 30 ou 90 jours
+
   function tabStats() {
     var st = window.Store.statsFor(P().id);
     var links = P().links.filter(function (l) { return l.type !== 'header'; });
@@ -745,7 +747,7 @@
     var ctr = st.views ? (st.clicks / st.views * 100).toFixed(1) : '0.0';
 
     var days = [], today = new Date();
-    for (var i = 13; i >= 0; i--) {
+    for (var i = STATS_DAYS - 1; i >= 0; i--) {
       var d = new Date(today); d.setDate(d.getDate() - i);
       var k = d.toISOString().slice(0, 10);
       var dayStats = st.days[k] || {};
@@ -767,16 +769,22 @@
         '<div class="stat"><span>Taux de clic</span><b>' + ctr + '%</b></div>' +
         '<div class="stat"><span>Clics / visite</span><b>' + (st.views ? (st.clicks / st.views).toFixed(2) : '0') + '</b></div>' +
       '</div>' +
-      '<div class="panel"><h3>Clics sur 14 jours</h3><p class="hint">' + days[0].k + ' → ' + days[13].k + ' — passe (ou glisse) la souris sur les barres pour le détail d’un jour, avec la possibilité de le remettre à zéro (ex. tes propres clics de test).</p>' +
-        '<div class="spark" id="sparkChart">' + days.map(function (d) {
+      monthsPanel(st.months) +
+      '<div class="panel"><div class="panel-head"><h3>Clics sur ' + STATS_DAYS + ' jours</h3>' +
+        '<div class="seg" role="group" aria-label="Période du graphique">' + [14, 30, 90].map(function (n) {
+          return '<button type="button" data-days="' + n + '"' + (n === STATS_DAYS ? ' class="is-on"' : '') + '>' + n + ' jours</button>';
+        }).join('') + '</div></div>' +
+        '<p class="hint">Du ' + dayLabel(days[0].k) + ' au ' + dayLabel(days[days.length - 1].k) + ' — passe (ou glisse) la souris sur les barres pour le détail d’un jour, avec la possibilité de le remettre à zéro (ex. tes propres clics de test).</p>' +
+        '<div class="spark' + (STATS_DAYS > 30 ? ' is-dense' : '') + '" id="sparkChart">' + days.map(function (d) {
           return '<i class="' + (d.clicks === dmax && d.clicks > 0 ? 'hot' : '') + '" style="height:' + Math.max(3, d.clicks / dmax * 100) + '%" data-day="' + d.k + '" data-views="' + d.views + '" data-clicks="' + d.clicks + '"></i>';
         }).join('') + '<div class="spark-tip" id="sparkTip" hidden></div></div></div>' +
       '<div class="panel"><h3>Répartition par lien</h3><p class="hint">Le lien le plus cliqué mérite la première place.</p>' +
         '<div class="bars">' + bars + '</div></div>' +
       '<div class="panel"><h3>Sources de trafic</h3><p class="hint">D’où viennent tes visiteurs (Instagram, Facebook…).</p>' +
         '<div class="bars">' + sourceBars(st.sources) + '</div></div>' +
-      '<div class="panel"><h3>Boutons rapides</h3><p class="hint">Clics sur les boutons WhatsApp (visite, estimation).</p>' +
+      '<div class="panel"><h3>Boutons et icônes</h3><p class="hint">Clics sur les boutons WhatsApp et sur les icônes des réseaux sociaux.</p>' +
         '<div class="bars">' + ctaBars(st.ctas) + '</div></div>' +
+      reportPanel(st.months) +
       '<div class="panel"><h3>Mesure côté serveur</h3><p class="hint">Ces chiffres sont mesurés côté serveur, tous visiteurs et tous appareils confondus. Survole un lien, une source ou un bouton ci-dessus pour le remettre à zéro individuellement.</p>' +
         '<div class="callout warn">' + ico('trash', 19) + '<span>Remettre tous les compteurs de ce profil à zéro.' +
         '<br><button class="btn btn-danger btn-sm" id="resetStats" style="margin-top:10px">Réinitialiser</button></span></div>' +
@@ -796,14 +804,26 @@
     '</div>';
   }
 
+  var SOURCE_LABELS = { instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', tiktok: 'TikTok', youtube: 'YouTube', google: 'Google', direct: 'Accès direct', autre: 'Autre' };
+
+  /** Libellé affiché d'un bouton : les boutons WhatsApp portent le texte choisi dans les réglages
+   *  de la page (ils sont renommables), les icônes de réseaux sont comptées sous « social:… ». */
+  function ctaLabel(k) {
+    var c = P().contact || {};
+    if (k === 'wa-visit') return 'WhatsApp « ' + (c.waVisitLabel || 'Demander une visite') + ' »';
+    if (k === 'wa-sell') return 'WhatsApp « ' + (c.waSellLabel || 'Estimer mon bien') + ' »';
+    if (k === 'whatsapp') return 'WhatsApp';
+    if (k.indexOf('social:') === 0) return 'Icône ' + (SOURCE_LABELS[k.slice(7)] || k.slice(7));
+    return k;
+  }
+
   function ctaBars(ctas) {
-    var labels = { whatsapp: 'WhatsApp', 'wa-visit': 'Demande de visite', 'wa-sell': 'Estimation / mise en vente' };
     var keys = Object.keys(ctas || {});
     if (!keys.length) return '<p class="hint">Pas encore de clic sur ces boutons.</p>';
     var max = Math.max.apply(null, keys.map(function (k) { return ctas[k]; }));
     return keys.sort(function (a, b) { return ctas[b] - ctas[a]; }).map(function (k) {
       var v = ctas[k];
-      return barRow(esc(labels[k] || k), v, max, v ? 'data-reset-cta="' + esc(k) + '"' : '');
+      return barRow(esc(ctaLabel(k)), v, max, v ? 'data-reset-cta="' + esc(k) + '"' : '');
     }).join('');
   }
 
@@ -811,11 +831,140 @@
     var keys = Object.keys(sources || {});
     if (!keys.length) return '<p class="hint">Pas encore assez de visites pour connaître la source.</p>';
     var max = Math.max.apply(null, keys.map(function (k) { return sources[k]; }));
-    var labels = { instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', tiktok: 'TikTok', youtube: 'YouTube', google: 'Google', direct: 'Accès direct', autre: 'Autre' };
     return keys.sort(function (a, b) { return sources[b] - sources[a]; }).map(function (k) {
       var v = sources[k];
-      return barRow(esc(labels[k] || k), v, max, v ? 'data-reset-source="' + esc(k) + '"' : '');
+      return barRow(esc(SOURCE_LABELS[k] || k), v, max, v ? 'data-reset-source="' + esc(k) + '"' : '');
     }).join('');
+  }
+
+  var MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  /** "2026-11" -> « nov. », ou « novembre 2026 » avec long = true. */
+  function monthName(ym, long) {
+    var p = ym.split('-'), i = parseInt(p[1], 10) - 1;
+    return long ? MONTHS_LONG[i] + ' ' + p[0] : MONTHS_FR[i];
+  }
+
+  /** Trafic mois par mois : une colonne par mois, du premier mois avec du trafic au mois en cours. */
+  function monthsPanel(months) {
+    var list = (months || []).slice();
+    while (list.length > 1 && !list[0].views && !list[0].clicks) list.shift();
+    var head = '<div class="panel"><h3>Trafic mois par mois</h3>';
+    if (!list.some(function (m) { return m.views || m.clicks; })) return head + '<p class="hint">Pas encore de trafic enregistré.</p></div>';
+
+    var cur = list[list.length - 1];
+    var done = list.slice(0, -1).filter(function (m) { return m.views > 0; }); // le dernier mois est en cours
+    var best = done.length ? done.reduce(function (a, b) { return b.views > a.views ? b : a; }) : null;
+    var max = Math.max.apply(null, [1].concat(list.map(function (m) { return m.views; })));
+    return head +
+      '<p class="hint">' + (best ? 'Meilleur mois : <b>' + monthName(best.month, true) + '</b> (' + best.views + ' visites). ' : '') +
+        'Mois en cours : ' + cur.views + ' visite' + (cur.views > 1 ? 's' : '') + ' et ' + cur.clicks + ' clic' + (cur.clicks > 1 ? 's' : '') + ' pour l’instant.</p>' +
+      '<div class="months">' + list.map(function (m) {
+        var isCur = m === cur;
+        return '<div class="month-col' + (m === best ? ' hot' : '') + (isCur ? ' is-current' : '') + '" title="' +
+          esc(monthName(m.month, true) + (isCur ? ' (en cours)' : '') + ' : ' + m.views + ' visites, ' + m.clicks + ' clics, ' + m.leads + ' contact(s) reçu(s)') + '">' +
+          '<span class="month-val">' + m.views + '</span>' +
+          '<div class="month-bar"><i style="height:' + Math.max(2, m.views / max * 100) + '%"></i></div>' +
+          '<span class="month-lab">' + monthName(m.month) + '</span></div>';
+      }).join('') + '</div></div>';
+  }
+
+  /* ---------- Rapport mensuel (admin) ---------- */
+  // Brouillon par page (mois, destinataire, message) : survit aux re-rendus de l'onglet.
+  var REPORT_DRAFTS = {};
+
+  function previousMonthKey() {
+    var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+  }
+
+  function reportDraft(p, months) {
+    if (!REPORT_DRAFTS[p.id]) {
+      var done = (months || []).slice(0, -1);
+      REPORT_DRAFTS[p.id] = {
+        month: done.length ? done[done.length - 1].month : previousMonthKey(),
+        to: (p.contact && p.contact.email) || p.inviteEmail || '',
+        message: ''
+      };
+    }
+    return REPORT_DRAFTS[p.id];
+  }
+
+  function reportPanel(months) {
+    if (!IS_ADMIN) return '';
+    var d = reportDraft(P(), months);
+    var options = (months || []).slice(0, -1).map(function (m) { return m.month; }).reverse();
+    if (options.indexOf(d.month) === -1) options.unshift(d.month);
+    return '<div class="panel"><h3>Rapport mensuel</h3>' +
+      '<p class="hint">Prépare le bilan d’un mois, vérifie-le, puis envoie-le au client : rien ne part sans ton clic. Le 1er de chaque mois, tu reçois aussi par email le récapitulatif de toutes les pages, à toi seul.</p>' +
+      '<div class="grid2" style="margin-top:14px">' +
+        '<div class="field"><label for="rp-month">Mois</label><select class="select" id="rp-month">' + options.map(function (k) {
+          return '<option value="' + esc(k) + '"' + (k === d.month ? ' selected' : '') + '>' + monthName(k, true) + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="field"><label for="rp-to">Email du client</label><input class="input" id="rp-to" type="email" value="' + esc(d.to) + '" placeholder="client@exemple.fr"></div>' +
+      '</div>' +
+      '<div class="field" style="margin-top:12px"><label for="rp-msg">Ton message (facultatif)</label>' +
+        '<textarea class="textarea" id="rp-msg" maxlength="2000" placeholder="Ex. : Bonjour, novembre a été votre meilleur mois…">' + esc(d.message) + '</textarea></div>' +
+      '<div class="report-actions">' +
+        '<button class="btn btn-ghost btn-sm" type="button" id="rp-preview">' + ico('eye', 16) + 'Aperçu</button>' +
+        '<button class="btn btn-ghost btn-sm" type="button" id="rp-test">' + ico('mail', 16) + 'M’envoyer un test</button>' +
+        '<button class="btn btn-primary btn-sm" type="button" id="rp-send">' + ico('share', 16) + 'Envoyer le rapport au client</button>' +
+      '</div>' +
+      '<div class="report-history" id="rp-history"><p class="hint">Chargement de l’historique…</p></div>' +
+    '</div>';
+  }
+
+  function wireReport() {
+    var previewBtn = $('#rp-preview'); if (!previewBtn) return;
+    var p = P(), d = REPORT_DRAFTS[p.id];
+    var monthSel = $('#rp-month'), toIn = $('#rp-to'), msgIn = $('#rp-msg');
+    var buttons = [previewBtn, $('#rp-test'), $('#rp-send')];
+    monthSel.onchange = function () { d.month = monthSel.value; };
+    toIn.oninput = function () { d.to = toIn.value.trim(); };
+    msgIn.oninput = function () { d.message = msgIn.value; };
+    function busy(on) { buttons.forEach(function (b) { b.disabled = on; }); }
+    function fail(err) { busy(false); toast((err && err.message) || 'Erreur réseau', true); }
+
+    previewBtn.onclick = function () {
+      busy(true);
+      window.Store.reportAction('preview', p.id, d.month, { message: d.message }).then(function (res) {
+        busy(false);
+        if (!d.to && res.to) { d.to = res.to; toIn.value = res.to; }
+        var m = modal('Aperçu : ' + res.subject,
+          '<iframe class="report-frame" sandbox title="Aperçu du rapport" srcdoc="' + esc(res.html) + '"></iframe>',
+          '<span class="spacer"></span><button class="btn btn-quiet btn-sm" data-close>Fermer</button>');
+        var box = $('.modal', m.node); if (box) box.classList.add('is-wide');
+      }).catch(fail);
+    };
+    $('#rp-test').onclick = function () {
+      busy(true);
+      window.Store.reportAction('test', p.id, d.month, { message: d.message }).then(function (res) {
+        busy(false); toast('Test envoyé à ' + res.to); paintReportHistory(p.id);
+      }).catch(fail);
+    };
+    $('#rp-send').onclick = function () {
+      var to = (toIn.value || '').trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { toast('Indique l’email du client', true); toIn.focus(); return; }
+      confirmBox('Envoyer le rapport ?', 'Le bilan de ' + monthName(d.month, true) + ' de « ' + p.name + ' » va être envoyé à ' + to + '.', function () {
+        busy(true);
+        window.Store.reportAction('client', p.id, d.month, { message: d.message, to: to }).then(function (res) {
+          busy(false); toast('Rapport envoyé à ' + res.to); paintReportHistory(p.id);
+        }).catch(fail);
+      });
+    };
+    paintReportHistory(p.id);
+  }
+
+  function paintReportHistory(profileId) {
+    var host = $('#rp-history'); if (!host) return;
+    var kinds = { client: 'Envoyé au client', test: 'Test', digest: 'Récapitulatif du 1er' };
+    window.Store.listReports(profileId).then(function (rows) {
+      if (!host.isConnected) return; // l'onglet a été redessiné entre-temps
+      if (!rows.length) { host.innerHTML = '<p class="hint">Aucun rapport envoyé pour l’instant.</p>'; return; }
+      host.innerHTML = '<p class="report-history-title">Historique</p><ul>' + rows.map(function (r) {
+        return '<li><b>' + esc(kinds[r.kind] || r.kind) + '</b> · ' + esc(monthName(String(r.month).slice(0, 7), true)) +
+          ' · ' + esc(r.recipient) + ' <span class="muted">· ' + esc(new Date(r.sent_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })) + '</span></li>';
+      }).join('') + '</ul>';
+    }).catch(function () { if (host.isConnected) host.innerHTML = '<p class="hint">Historique indisponible.</p>'; });
   }
 
   function wireStats() {
@@ -860,7 +1009,12 @@
       };
     });
 
+    Array.prototype.forEach.call(document.querySelectorAll('[data-days]'), function (b) {
+      b.onclick = function () { STATS_DAYS = parseInt(b.getAttribute('data-days'), 10); render(); };
+    });
+
     wireSparkTooltip();
+    wireReport();
   }
 
   /** Infobulle qui suit la souris (ou le doigt) sur le graphique « Clics sur 14 jours »,

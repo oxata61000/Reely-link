@@ -41,7 +41,7 @@
   /* ---------- Source de trafic (Instagram, Facebook, ...) ---------- */
   function detectSource() {
     var utm = qs.get('utm_source');
-    if (utm) return utm.toLowerCase();
+    if (utm) { utm = utm.toLowerCase(); return PLATFORM_CODES[utm] || utm; } // « ig » et « instagram » comptent ensemble
     var platform = PLATFORM_CODES[pathParts()[0]];
     if (platform) return platform;
     var ref = '';
@@ -536,7 +536,9 @@
       return;
     }
     var s = e.target.closest('[data-social]');
-    if (s) { track('click', { id: 'social:' + s.getAttribute('data-social'), title: s.getAttribute('data-social'), url: s.href }); if (isPreview) e.preventDefault(); }
+    // Les icônes ne sont pas des liens de la page : comptées comme bouton (cta « social:instagram »…),
+    // un link_id inventé serait refusé par la base et le clic perdu.
+    if (s) { track('click', { id: null, title: s.getAttribute('data-social'), url: s.href }, 'social:' + s.getAttribute('data-social')); if (isPreview) e.preventDefault(); }
 
     var b = e.target.closest('[data-act]');
     if (b) {
