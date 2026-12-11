@@ -515,7 +515,7 @@
       '<div class="shell">' + renderHead() + renderCtaRow() + renderLinks() + renderContact() + renderFoot() + '</div>' +
       (P.theme.dock !== false ? renderDock() : '') +
       (isPreview ? '<div class="preview-flag">Aperçu</div>'
-        : P.published === false ? '<div class="preview-flag is-unpublished">Page masquée : invisible pour le public</div>' : '');
+        : P.published === false ? '<div class="preview-flag is-unpublished">Page masquée : tu la vois car tu es connecté en admin. Les visiteurs voient «&nbsp;Page indisponible&nbsp;».</div>' : '');
     track('view');
   }
 

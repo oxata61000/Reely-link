@@ -53,7 +53,7 @@ Deno.serve(async (req: Request) => {
       method: "POST",
       headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: "Reely Links <contact@jfs-visual.fr>",
+        from: "Reely Links <contact@reely-links.com>",
         to: [to],
         reply_to: lead.email,
         subject: subject,
